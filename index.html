@@ -2711,7 +2711,7 @@ function taskAudioCaptureConstructor() {
         sessionSendGeneration += 1;
 
 
-        window.ZevaBoot?.beginFrame();
+        window.ZevaPush?.frameLoading(); window.ZevaBoot?.beginFrame();
         frame.src = buildFrameUrl(nextUrl, options);
 
 
@@ -3316,7 +3316,7 @@ function taskAudioCaptureConstructor() {
 
 
 
-      window.ZevaPush?.init({session:loadSession,openInbox:()=>postMessageToApp({type:'ZEVA_EDUCATION_OPEN_NOTIFICATIONS'}),onStatus:status=>postMessageToApp({type:'ZEVA_EDUCATION_PUSH_STATUS',...status})});
+      window.ZevaPush?.init({session:loadSession,openInbox:notice=>postMessageToApp({type:'ZEVA_EDUCATION_OPEN_NOTIFICATIONS',...notice}),onStatus:status=>postMessageToApp({type:'ZEVA_EDUCATION_PUSH_STATUS',...status})});
       if ('serviceWorker' in navigator) {
 
 

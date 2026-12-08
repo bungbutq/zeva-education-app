@@ -1,5 +1,5 @@
 /* ZEVA Education GitHub wrapper service worker */
-const CACHE_NAME = 'zeva-education-ios-flow-root-20261121';
+const CACHE_NAME = 'zeva-education-chat-mentions-20261208';
 const SHELL_FILES = [
   './',
   './index.html',
@@ -58,7 +58,7 @@ self.addEventListener('push',event=>{
     await self.registration.showNotification('ZEVA Education',{
       body:String(payload.body||'Bạn có thông báo mới.').slice(0,180),
       icon:new URL('./UI/thuong-hieu/icon-192.png',self.registration.scope).href,
-      tag:'zeva-'+String(payload.tag||'inbox'),data:{binding},renotify:false
+      tag:'zeva-'+String(payload.tag||'inbox'),data:{binding,chatMessageId:payload.chatMessageId,recipient:payload.recipient},renotify:false
     });
   })());
 });
@@ -69,9 +69,13 @@ self.addEventListener('notificationclick',event=>{
     const saved=await cache.match(new URL('./__push_binding',self.registration.scope));
     if(!saved||await saved.text()!==event.notification.data?.binding)return;
     const url=new URL('./?zevaNotification=1',self.registration.scope);
+    const {chatMessageId,recipient}=event.notification.data;
+    if(Number.isSafeInteger(chatMessageId)&&chatMessageId>0&&typeof recipient==='string'){
+      url.hash=new URLSearchParams({zevaChat:String(chatMessageId),recipient}).toString();
+    }
     const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     const client=clients.find(c=>c.url.startsWith(self.registration.scope));
-    if(client){await client.focus();client.postMessage({type:'ZEVA_PUSH_OPEN'});}
+    if(client){await client.focus();client.postMessage({type:'ZEVA_PUSH_OPEN',chatMessageId,recipient});}
     else await self.clients.openWindow(url.href);
   })());
 });
