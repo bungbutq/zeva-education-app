@@ -2734,7 +2734,10 @@ function taskAudioCaptureConstructor() {
         const sessionData = loadSession();
 
 
-        if (!sessionData) return;
+        if (!sessionData) {
+          postMessageToApp({ type: 'ZEVA_EDUCATION_NO_PARENT_SESSION' });
+          return;
+        }
 
 
 
