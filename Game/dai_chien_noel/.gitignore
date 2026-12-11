@@ -1,0 +1,6 @@
+noel-data/
+accounts.json
+words.local.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
