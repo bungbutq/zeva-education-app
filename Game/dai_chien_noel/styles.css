@@ -52,7 +52,7 @@ a{color:#304774}h1,h2,h3,p{margin:0}button,a{-webkit-tap-highlight-color:transpa
 .inventory-grid.three .art-icon{width:92px}
 .art-icon{width:68px;max-width:100%;aspect-ratio:1;display:inline-grid;place-items:center;vertical-align:middle;flex-shrink:0;font-size:42px}
 .art-icon.large{width:min(135px,100%);font-size:82px;margin-inline:auto}.art-icon.mini{width:42px;font-size:26px}
-.art-icon svg{width:100%;height:100%;display:block;border-radius:8px}
+.art-icon svg{width:100%;height:auto;display:block;border-radius:8px;overflow:hidden}
 .product,.pet-card{padding:13px;display:grid;gap:8px;justify-items:center;text-align:center}
 .pet-card .sprite-wrap{position:relative;width:min(145px,100%);transform:none}.pet-card h3{font-size:16px}.pet-card p{font-size:13px;line-height:1.32}
 .list-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;min-width:0}.list-row strong{font-size:15px}.list-row .meta{min-width:0;flex:1}.list-row .meta small{display:block;margin-top:4px;color:#6c5350}

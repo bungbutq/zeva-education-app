@@ -3,9 +3,9 @@ import {ITEMS} from './engine.mjs';
 const spriteGrid=['house','snowman','tree','fence','chihuahua','corgi','pitbull','penguin','candy'];
 const glyph={house:'🏠',snowman:'⛄',fence:'🪵'};
 const iconCrop={
-  snow:[73,269,123,80],wood:[283,269,118,80],twig:[508,269,116,80],button:[731,268,107,80],
-  bead:[76,464,108,75],carrot:[294,459,106,80],scarf:[510,460,117,79],coal:[726,459,122,80],
-  hat:[75,640,117,82],gloves:[290,640,113,82],star:[508,640,116,82],preciousBox:[726,640,112,82]
+  snow:[72,266,106,103],wood:[287,269,111,99],twig:[505,265,106,103],button:[729,263,102,104],
+  bead:[86,457,93,89],carrot:[289,449,108,98],scarf:[497,449,120,100],coal:[720,452,128,95],
+  hat:[66,633,122,103],gloves:[1012,267,252,190],star:[515,630,106,101],preciousBox:[725,630,108,105]
 };
 const mockup='./assets/mockups/';
 export const gallery = [
@@ -17,7 +17,7 @@ export const gallery = [
 ].map(([label,file])=>[label,mockup+file+'.png']);
 export function icon(id,size='') {
   const crop=Object.hasOwn(iconCrop,id)?iconCrop[id]:null;
-  if(crop)return `<span aria-hidden="true" class="art-icon ${size}"><svg viewBox="${crop.join(' ')}" preserveAspectRatio="xMidYMid meet"><image href="${mockup}kho-vat-pham-pc-v1.png" width="1368" height="838"/></svg></span>`;
+  if(crop)return `<span aria-hidden="true" class="art-icon ${size}"><svg width="${crop[2]}" height="${crop[3]}" viewBox="${crop.join(' ')}"><image href="${mockup}kho-vat-pham-pc-v1.png" width="1368" height="838"/></svg></span>`;
   return `<span aria-hidden="true" class="art-icon ${size}">${ITEMS[id]?.icon||'🧦'}</span>`;
 }
 export function forestArt(){

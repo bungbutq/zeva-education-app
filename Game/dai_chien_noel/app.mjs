@@ -252,9 +252,14 @@ async function form(e){
 }
 function updateTime(){
   if(!model)return;
+  const prior=model.now;
   model.now=Date.now()+tabsClock;
   const countdown=screen.querySelector('[data-time=forest]');
   if(countdown){const remaining=left(model.self.quiz.until);countdown.textContent=clock(remaining);screen.querySelector('[data-action=quizStart]').disabled=remaining>0;}
+  if(page==='raid'&&!dialog.open&&document.activeElement?.tagName!=='INPUT'){
+    const ended=(until)=>prior<until&&model.now>=until;
+    if(ended(model.self.fearUntil)||model.players.some(x=>ended(x.cooldownUntil)))draw();
+  }
 }
 document.addEventListener('click',click);document.addEventListener('submit',form);
 document.querySelector('#back').addEventListener('click',()=>choose('home'));
