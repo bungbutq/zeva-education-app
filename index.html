@@ -4,6 +4,8 @@
 <html lang="vi">
 
 <head>
+<!-- Increase YYYYMMDDNN for each ZEVA release. Keep this marker in the first 512 bytes. -->
+<meta name="zeva-release" content="2026121201">
 <script>
 // ZEVA_CONSOLE_CONTROL: off by default; enable only for an explicit diagnostic session.
 (() => {
@@ -600,6 +602,19 @@
 
     }
 
+    dialog.zeva-update {
+      position: fixed;
+      margin: auto;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      border: 0;
+      overflow: auto;
+    }
+    dialog.zeva-update:not([open]) { display: none; }
+    .zeva-update .app-retry-btn:disabled { cursor: wait; opacity: .65; }
+
 
 
 
@@ -1127,6 +1142,14 @@
 
   </main>
 
+  <dialog id="zevaUpdate" class="app-error zeva-update"
+          aria-labelledby="zevaUpdateTitle" aria-describedby="zevaUpdateNote">
+    <img src="./UI/thuong-hieu/icon-192.png" alt="">
+    <h1 id="zevaUpdateTitle" class="app-error-title">ZEVA có phiên bản mới</h1>
+    <p id="zevaUpdateNote" class="app-error-note" aria-live="polite">Bạn cần cập nhật để tiếp tục. Nội dung chưa lưu có thể bị mất khi tải lại.</p>
+    <button type="button" class="app-retry-btn" aria-label="Cập nhật ngay" title="Cập nhật ngay">Cập nhật ngay</button>
+  </dialog>
+
 
 
   <script>
@@ -1175,6 +1198,45 @@
       let mobileCanvas = null;
       const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const installed = () => navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+
+      // A narrow saved window can still be a desktop app. Size only a fresh launch,
+      // never a tab, a reload, a mobile device or a user's subsequent resize.
+      function sizeDesktopLaunch() {
+        if (window !== window.top || !installed() || ios || navigator.userAgentData?.mobile ||
+            /Android|Mobi/i.test(navigator.userAgent) || typeof window.resizeTo !== 'function') return;
+        const navigation = performance.getEntriesByType('navigation')[0];
+        if ((navigation && navigation.type !== 'navigate') ||
+            new URL(location.href).searchParams.has('zevaUpdate')) return;
+        const { innerWidth, innerHeight, outerWidth, outerHeight, screen } = window;
+        if (!innerWidth || !innerHeight || !outerWidth || !outerHeight ||
+            !screen.availWidth || !screen.availHeight) return;
+        // resizeTo takes the outer frame. The design and title measure the inner viewport.
+        const width = Math.min(screen.availWidth, desktopReference.width + outerWidth - innerWidth);
+        const height = Math.min(screen.availHeight, desktopReference.height + outerHeight - innerHeight);
+        if (width <= 0 || height <= 0 || (width === outerWidth && height === outerHeight)) return;
+        // Fractional Windows scaling can round the native frame by a few CSS pixels.
+        // Correct only our own initial requests, with no persistent resize listener.
+        const start = performance.now();
+        function correction(delta, previous) {
+          if (Math.abs(delta) > 4 || (previous && Math.abs(delta) >= Math.abs(previous))) return 0;
+          return delta;
+        }
+        function fit(w, h, remaining, previousX, previousY) {
+          try { window.resizeTo(w, h); } catch (_) { return; }
+          if (!remaining) return;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (performance.now() - start > 750 ||
+                Math.abs(window.outerWidth - w) > 4 || Math.abs(window.outerHeight - h) > 4) return;
+            const dx = correction(desktopReference.width - window.innerWidth, previousX);
+            const dy = correction(desktopReference.height - window.innerHeight, previousY);
+            const nextW = Math.min(screen.availWidth, w + dx);
+            const nextH = Math.min(screen.availHeight, h + dy);
+            if (nextW !== w || nextH !== h) fit(nextW, nextH, remaining - 1, dx, dy);
+          }));
+        }
+        fit(width, height, 2);
+      }
+      sizeDesktopLaunch();
 
       function syncMobileDesignViewport() {
         pending = 0;
@@ -1287,6 +1349,121 @@
 
   <script src="./System/PWA/config.js"></script>
   <script src="./push-client.js"></script>
+
+  <script id="zeva-required-update">
+    (() => {
+      'use strict';
+      if (window !== window.top || !(navigator.standalone ||
+          matchMedia('(display-mode: standalone)').matches)) return;
+
+      const current = Number(document.querySelector('meta[name="zeva-release"]').content);
+      const key = 'zeva.pwa.release.' + new URL('./', location.href).pathname;
+      const dialog = document.getElementById('zevaUpdate');
+      const note = document.getElementById('zevaUpdateNote');
+      const button = dialog.querySelector('button');
+      const launch = new URL(location.href);
+      let required = current;
+      let checking = false;
+      let lastCheck = 0;
+
+      function requireRelease(value) {
+        if (!/^\d{10}$/.test(value) || Number(value) <= required) return;
+        required = Number(value);
+        try {
+          if (Number(localStorage.getItem(key)) < required) localStorage.setItem(key, String(required));
+        } catch (_) {}
+        if (dialog.open) return;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        if (typeof dialog.showModal === 'function') {
+          dialog.showModal();
+        } else {
+          document.querySelector('.app-shell').inert = true;
+          dialog.setAttribute('open', '');
+        }
+        button.focus();
+      }
+
+      // A single marker in the published page is the source of truth. A range
+      // request avoids downloading the entire app on every foreground check.
+      async function readRelease(url, partial) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch(url, {
+            cache: 'no-store', credentials: 'omit', mode: 'same-origin',
+            headers: partial ? { Range: 'bytes=0-511' } : {},
+            signal: controller.signal
+          });
+          if (!response.ok || (!partial && response.status !== 200) ||
+              !response.headers.get('content-type')?.includes('text/html')) return 0;
+          const head = (await response.text()).slice(0, 512);
+          return Number(head.match(/<meta name="zeva-release" content="(\d{10})">/)?.[1] || 0);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function check(force = false) {
+        if (checking || document.hidden || dialog.open || !navigator.onLine) return;
+        if (!force && Date.now() - lastCheck < 5000) return;
+        lastCheck = Date.now();
+        checking = true;
+        try {
+          const probe = new URL('./index.html', location.href);
+          probe.searchParams.set('zevaCheck', String(Math.floor(lastCheck / 60000)));
+          requireRelease(await readRelease(probe, true));
+        } catch (_) {
+          // An unreachable server is not evidence that the installed app is outdated.
+        } finally {
+          checking = false;
+        }
+      }
+
+      dialog.addEventListener('cancel', event => event.preventDefault());
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        note.textContent = 'Đang kiểm tra kết nối và tải phiên bản mới…';
+        try {
+          const target = new URL(location.href);
+          target.searchParams.set('zevaUpdate', String(required));
+          // Keep the old page intact until the actual launch URL serves the new build.
+          const available = await readRelease(target, false);
+          if (available < required) throw new Error('Release not available');
+          requireRelease(available);
+          location.replace(target.href);
+        } catch (_) {
+          note.textContent = 'Chưa tải được bản mới. Kiểm tra kết nối rồi bấm Cập nhật ngay để thử lại.';
+          button.disabled = false;
+          button.focus();
+        }
+      });
+
+      // Hold a known mandatory update across reloads, including an offline fallback.
+      // Never trust a query parameter alone to lock the user out.
+      try {
+        const known = localStorage.getItem(key);
+        if (!/^\d{10}$/.test(known) || Number(known) < current) {
+          localStorage.setItem(key, String(current));
+        } else {
+          requireRelease(known);
+        }
+      } catch (_) {}
+      if (launch.searchParams.has('zevaUpdate')) {
+        launch.searchParams.delete('zevaUpdate');
+        history.replaceState(history.state, '', launch.href);
+      }
+      window.addEventListener('storage', event => {
+        if (event.key === key) requireRelease(event.newValue);
+      });
+      window.addEventListener('online', () => check(true));
+      window.addEventListener('pageshow', event => check(event.persisted));
+      window.addEventListener('focus', () => check());
+      document.addEventListener('visibilitychange', () => check());
+      setInterval(() => check(), 60000);
+      check();
+    })();
+  </script>
 
   <script>
 
@@ -2626,6 +2803,7 @@ function taskAudioCaptureConstructor() {
 
 
       function loadFrame(targetUrl, options) {
+        if (document.getElementById('zevaUpdate').hasAttribute('open')) return;
         window.ZEVA_APP_SAFE_AREA_VERSION = 0;
         window.dispatchEvent(new Event('zeva-app-safe-area-ready'));
 
@@ -3326,7 +3504,7 @@ function taskAudioCaptureConstructor() {
         window.addEventListener('load', function() {
 
 
-          navigator.serviceWorker.register('./service-worker.js').catch(function(err) {
+          navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' }).catch(function(err) {
 
 
             console.warn('[ZEVA] Không đăng ký được service worker:', err);

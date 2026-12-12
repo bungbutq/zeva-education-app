@@ -1,5 +1,5 @@
 /* ZEVA Education GitHub wrapper service worker */
-const CACHE_NAME = 'zeva-education-chat-mentions-20261208';
+const CACHE_NAME = 'zeva-education-pwa-20261212';
 const SHELL_FILES = [
   './',
   './index.html',
@@ -19,7 +19,7 @@ self.addEventListener('install', function(event) {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(function(cache) {
-        return cache.addAll(SHELL_FILES);
+        return cache.addAll(SHELL_FILES.map(path => new Request(path, {cache: 'reload'})));
       })
       .then(function() {
         return self.skipWaiting();
@@ -95,21 +95,28 @@ self.addEventListener('fetch', function(event) {
   // Chỉ cache file cùng domain GitHub Pages. Nội dung Apps Script trong iframe
   // là cross-origin và luôn do Google tải trực tiếp.
   if (url.origin !== self.location.origin) return;
+  // Version probes must never read a cached fallback or fill Cache Storage
+  // with partial responses. Only a confirmed update triggers navigation.
+  if (url.searchParams.has('zevaCheck') ||
+      (url.searchParams.has('zevaUpdate') && request.mode !== 'navigate')) return;
 
   const networkRequest = (
     request.mode === 'navigate' ||
     url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/push-client.js') ||
     url.pathname.endsWith('/config.js')
   ) ? new Request(request, { cache: 'no-store' }) : request;
 
   event.respondWith(
     fetch(networkRequest)
       .then(function(response) {
-        if (response && response.ok) {
+        if (response && response.ok && response.status !== 206) {
           const copy = response.clone();
+          const cacheKey = url.searchParams.has('zevaUpdate')
+            ? new URL('./index.html', self.registration.scope).href : request;
           caches.open(CACHE_NAME).then(function(cache) {
-            cache.put(request, copy);
-          });
+            return cache.put(cacheKey, copy);
+          }).catch(() => {});
         }
         return response;
       })
