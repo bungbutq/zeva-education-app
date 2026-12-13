@@ -503,6 +503,16 @@
 
 
 
+    /* Keep the whole embedded surface paintable when Chrome emulates a phone
+       and sizes isolated frames in physical pixels instead of CSS pixels. */
+    html.zeva-emulated-frame, html.zeva-emulated-frame body { position: static; }
+    html.zeva-emulated-frame body { overflow: visible; }
+    .zeva-emulated-frame .app-shell { position: absolute; overflow: visible; }
+    .zeva-emulated-frame .app-frame {
+      width: var(--zeva-emulated-size);
+      height: var(--zeva-emulated-size);
+    }
+
     .app-frame.is-ready {
 
 
@@ -965,8 +975,9 @@
 
   function updateViewportTitle() {
     pending = false;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const emulated = document.documentElement.classList.contains('zeva-emulated-frame');
+    const width = emulated ? document.documentElement.clientWidth : window.innerWidth;
+    const height = emulated ? document.documentElement.clientHeight : window.innerHeight;
     if (!width || !height) return;
     const ratio = (width / height).toFixed(2);
     const dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100;
@@ -991,6 +1002,7 @@
   }
 
   window.addEventListener('resize', scheduleViewportTitle);
+  window.addEventListener('zeva-frame-measured', scheduleViewportTitle);
   window.addEventListener('pageshow', scheduleViewportTitle);
   watchPixelRatio();
   updateViewportTitle();
@@ -1238,8 +1250,52 @@
       }
       sizeDesktopLaunch();
 
+      // Chrome Device Mode can divide an isolated iframe's viewport by the
+      // simulated DPR. Test a blank sandbox, never the app or its session.
+      const root = document.documentElement;
+      let probe = null;
+      function setFrameFactor(factor) {
+        root.classList.toggle('zeva-emulated-frame', factor !== 1);
+        if (factor === 1) root.style.removeProperty('--zeva-emulated-size');
+        else root.style.setProperty('--zeva-emulated-size', (100 * factor) + '%');
+      }
+      function measured(event) {
+        if (!probe || event.source !== probe.contentWindow || event.origin !== 'null' ||
+            event.data?.type !== 'ZEVA_FRAME_SIZE') return;
+        const {w, h} = event.data;
+        if (w !== h || !Number.isInteger(w) || w < 60) return;
+        const dpr = window.devicePixelRatio || 1;
+        const factor = Math.abs(w - 360 / dpr) <= 1 ? dpr : 360 / w;
+        setFrameFactor(w >= 359 ? 1 : factor);
+        window.dispatchEvent(new Event('zeva-frame-measured'));
+        scheduleMobileDesignViewport();
+      }
+      function checkEmulatedFrame() {
+        const emulate = window.chrome && mobile.matches && !installed() &&
+          (/iPhone|iPad|iPod/.test(navigator.userAgent) || /^(Win|Mac)/.test(navigator.platform));
+        if (!emulate && probe) {
+          window.removeEventListener('message', measured);
+          probe.remove();
+          probe = null;
+          setFrameFactor(1);
+        }
+        if (!emulate || probe) return;
+        // Changing only DPR may not fire a resize in the host. The sandbox
+        // resizes with the embedded page and is removed on return to desktop.
+        probe = document.createElement('iframe');
+        probe.setAttribute('sandbox', 'allow-scripts');
+        probe.setAttribute('aria-hidden', 'true');
+        probe.tabIndex = -1;
+        probe.style.cssText = 'position:fixed;inset:0;width:360px;height:360px;border:0;opacity:0;pointer-events:none';
+        probe.srcdoc = '<script>function measure(){parent.postMessage({type:"ZEVA_FRAME_SIZE",w:innerWidth,h:innerHeight},'
+          + JSON.stringify(location.origin) + ')}onresize=measure;requestAnimationFrame(measure)<\/script>';
+        window.addEventListener('message', measured);
+        document.body.appendChild(probe);
+      }
+
       function syncMobileDesignViewport() {
         pending = 0;
+        checkEmulatedFrame();
         if (!mobile.matches && !desktop.matches) {
           mobileCanvas = null;
           shell.removeAttribute('style');
@@ -1249,7 +1305,9 @@
         }
         const viewport = window.visualViewport;
         // Preserve browser pinch zoom; do not counteract accessibility magnification.
-        if (viewport && Math.abs(viewport.scale - 1) > 0.01) return;
+        // A narrower emulated device can auto-fit the previous layout below 1x.
+        const emulated = root.classList.contains('zeva-emulated-frame');
+        if (viewport && Math.abs(viewport.scale - 1) > 0.01 && !(emulated && viewport.scale < 1)) return;
         const rootStyle = getComputedStyle(document.documentElement);
         const bodyStyle = getComputedStyle(document.body);
         const readSafe = (name, fallback) => {
@@ -1284,18 +1342,20 @@
         const reservedTop = fullBleed ? 0 : top;
         const height = Math.max(1, viewportHeight - reservedTop);
         const design = desktop.matches ? desktopReference : reference;
+        const layoutWidth = emulated ? root.clientWidth : width;
+        const layoutHeight = emulated ? root.clientHeight / (viewport?.scale || 1) : window.innerHeight;
         // Use the approved mobile/PC reference: cards, text and icons all use
         // the same fit scale. A keyboard reduces the scrollport, not the design scale.
-        const sameWidth = mobileCanvas && Math.abs(mobileCanvas.width - width) < 2;
+        const sameWidth = mobileCanvas && Math.abs(mobileCanvas.width - layoutWidth) < 2;
         const keyboard = mobile.matches && ((sameWidth && height < mobileCanvas.height - 150)
-          || (viewport && window.innerHeight - viewportHeight > 150));
-        const fitHeight = keyboard ? (sameWidth ? mobileCanvas.height : Math.max(height, window.innerHeight - reservedTop)) : height;
+          || (viewport && layoutHeight - viewportHeight > 150));
+        const fitHeight = keyboard ? (sameWidth ? mobileCanvas.height : Math.max(height, layoutHeight - reservedTop)) : height;
         const fitScale = Math.min(width / design.width, fitHeight / design.height);
         // Keep the embedded app inside its mobile breakpoint, even on wide
         // portrait/square windows or when the keyboard shortens the viewport.
         // A 1px guard avoids fractional iframe rounding above 768 CSS pixels.
         const scale = mobile.matches ? Math.max(fitScale, width / 767) : fitScale;
-        if (mobile.matches && !keyboard) mobileCanvas = { width, height };
+        if (mobile.matches && !keyboard) mobileCanvas = { width: layoutWidth, height };
         // Fill the entire available viewport. Extra space belongs to layout,
         // while cards, typography and icons retain one uniform design scale.
         const canvasWidth = width / scale;
@@ -1305,7 +1365,7 @@
         // Keyboard focus can pan the visual viewport without resizing the layout
         // viewport. Follow that pan only during a substantial keyboard resize;
         // otherwise a shortened, top-anchored frame leaves a blank bottom strip.
-        const keyboardPan = mobile.matches && viewport && window.innerHeight - viewportHeight > 150
+        const keyboardPan = mobile.matches && viewport && layoutHeight - viewportHeight > 150
           ? Math.max(0, viewport.offsetTop || 0) : 0;
         shell.style.left = left + 'px';
         shell.style.top = (reservedTop + keyboardPan) + 'px';
