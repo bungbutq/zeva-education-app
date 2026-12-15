@@ -1378,6 +1378,13 @@
         stage.style.left = canvasLeft + 'px';
         stage.style.top = canvasTop + 'px';
         stage.style.transform = 'scale(' + scale + ')';
+        // Chrome Device Mode can pan the visual viewport over the oversized
+        // iframe, even with the document locked. Include auto-fit scales below
+        // 1x, leaving pinch zoom, keyboard panning and inner scrolling alone.
+        if (emulated && viewport && !keyboard &&
+            (Math.abs(viewport.offsetLeft) > 0.5 || Math.abs(viewport.offsetTop) > 0.5)) {
+          shell.scrollIntoView({ block: 'start', inline: 'start', behavior: 'instant' });
+        }
         // Insets use logical canvas units on both platforms.
         const safeArea = { top: fullBleed ? top / scale : 0, right: 0, bottom: Math.max(0, bottom - canvasTop) / scale, left: 0 };
         window.ZEVA_HOST_SAFE_AREA = safeArea;
